@@ -1,0 +1,145 @@
+{
+  "name": "css-properties-sidebar",
+  "displayName": "CSS Properties Sidebar",
+  "description": "A VS Code extension that displays CSS properties from various sources in a sidebar panel",
+  "version": "1.0.0",
+  "publisher": "css-properties",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other",
+    "CSS",
+    "Visualization"
+  ],
+  "keywords": [
+    "css",
+    "styled-components",
+    "emotion",
+    "linaria",
+    "scss",
+    "vue",
+    "svelte",
+    "angular",
+    "sidebar",
+    "properties"
+  ],
+  "activationEvents": [
+    "onView:cssPropertiesSidebar",
+    "onLanguage:css",
+    "onLanguage:scss",
+    "onLanguage:html",
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "onLanguage:vue",
+    "onLanguage:svelte"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "css-properties-explorer",
+          "title": "CSS Properties",
+          "icon": "resources/css-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "css-properties-explorer": [
+        {
+          "id": "cssPropertiesSidebar",
+          "name": "CSS Properties",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "cssPropertiesSidebar.refresh",
+        "title": "Refresh CSS Properties",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cssPropertiesSidebar.copyProperty",
+        "title": "Copy Property"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "cssPropertiesSidebar.refresh",
+          "when": "view == cssPropertiesSidebar",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CSS Properties Sidebar",
+      "properties": {
+        "cssPropertiesSidebar.includeCSSinJS": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include CSS-in-JS properties (styled-components, emotion, linaria)"
+        },
+        "cssPropertiesSidebar.includeCSS": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include properties from .css files"
+        },
+        "cssPropertiesSidebar.includeSCSS": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include properties from .scss files"
+        },
+        "cssPropertiesSidebar.includeHTML": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include properties from <style> tags in .html files"
+        },
+        "cssPropertiesSidebar.includeAngular": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include properties from Angular @Component styles"
+        },
+        "cssPropertiesSidebar.includeVue": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include properties from <style> tags in .vue files"
+        },
+        "cssPropertiesSidebar.includeSvelte": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include properties from <style> tags in .svelte files"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src --ext ts",
+    "test": "node ./out/test/runTest.js",
+    "package": "vsce package",
+    "build": "npm run compile && npm run package"
+  },
+  "devDependencies": {
+    "@types/glob": "^8.1.0",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^18.19.130",
+    "@types/vscode": "^1.80.0",
+    "@typescript-eslint/eslint-plugin": "^5.30.0",
+    "@typescript-eslint/parser": "^5.30.0",
+    "@vscode/test-electron": "^2.3.0",
+    "eslint": "^8.18.0",
+    "typescript": "^5.0.0",
+    "vsce": "^2.15.0"
+  },
+  "dependencies": {
+    "css": "^3.0.0"
+  }
+}

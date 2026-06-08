@@ -1,0 +1,12 @@
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+out/
+dist/
+node_modules/
+.vscode-test/
+*.vsix
+.DS_Store
+npm-debug.log
+yarn-error.log
