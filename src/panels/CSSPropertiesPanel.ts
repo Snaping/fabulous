@@ -13,6 +13,8 @@ export class CSSPropertiesPanel {
   private _viewMode: 'active' | 'workspace' = 'active';
   private _searchQuery: string = '';
   private _filterSource: SourceType | 'all' = 'all';
+  private _isLoading: boolean = false;
+  private _refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly _isWebviewView: boolean;
   private readonly _view?: vscode.WebviewView;
 
@@ -71,7 +73,9 @@ export class CSSPropertiesPanel {
       this._webview = (container as vscode.WebviewPanel).webview;
     }
 
+    this._isLoading = true;
     this._update();
+    this.refresh();
 
     const webviewContainer = container as any;
     
@@ -121,10 +125,15 @@ export class CSSPropertiesPanel {
 
     vscode.workspace.onDidChangeTextDocument(
       (e) => {
-        if (this._viewMode === 'active' && 
+        if (this._viewMode === 'active' &&
             this._isVisible() &&
             vscode.window.activeTextEditor?.document === e.document) {
-          this.refresh();
+          if (this._refreshTimer) {
+            clearTimeout(this._refreshTimer);
+          }
+          this._refreshTimer = setTimeout(() => {
+            this.refresh();
+          }, 300);
         }
       },
       null,
@@ -158,12 +167,20 @@ export class CSSPropertiesPanel {
   }
 
   public async refresh(): Promise<void> {
-    if (this._viewMode === 'active') {
-      this._analyzedData = await this._analyzer.analyzeActiveEditor();
-    } else {
-      this._analyzedData = await this._analyzer.analyzeWorkspace();
-    }
+    this._isLoading = true;
     this._update();
+    try {
+      if (this._viewMode === 'active') {
+        this._analyzedData = await this._analyzer.analyzeActiveEditor();
+      } else {
+        this._analyzedData = await this._analyzer.analyzeWorkspace();
+      }
+    } catch (e) {
+      console.error('CSS Properties: refresh failed', e);
+    } finally {
+      this._isLoading = false;
+      this._update();
+    }
   }
 
   private _update(): void {
@@ -377,6 +394,18 @@ export class CSSPropertiesPanel {
     .empty-desc {
       font-size: 12px;
     }
+    .loading-spinner {
+      width: 36px;
+      height: 36px;
+      margin: 0 auto 16px;
+      border: 3px solid var(--vscode-input-border);
+      border-top-color: var(--vscode-textLink-foreground);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
     .toolbar {
       display: flex;
       gap: 8px;
@@ -535,6 +564,16 @@ export class CSSPropertiesPanel {
   }
 
   private _renderProperties(properties: CSSProperty[]): string {
+    if (this._isLoading) {
+      return `
+        <div class="empty-state">
+          <div class="loading-spinner"></div>
+          <div class="empty-title">Loading CSS properties...</div>
+          <div class="empty-desc">Scanning ${this._viewMode === 'active' ? 'current file' : 'workspace files'}...</div>
+        </div>
+      `;
+    }
+
     if (properties.length === 0) {
       return `
         <div class="empty-state">
@@ -683,6 +722,9 @@ export class CSSPropertiesPanel {
 
   public dispose(): void {
     CSSPropertiesPanel.currentPanel = undefined;
+    if (this._refreshTimer) {
+      clearTimeout(this._refreshTimer);
+    }
     if ('dispose' in (this._view || {})) {
       (this._view as any).dispose();
     }
