@@ -15,6 +15,7 @@ export class CSSPropertiesPanel {
   private _filterSource: SourceType | 'all' = 'all';
   private readonly _isWebviewView: boolean;
   private readonly _view?: vscode.WebviewView;
+  private readonly _panel?: vscode.WebviewPanel;
 
   public static createOrShow(extensionUri: vscode.Uri): CSSPropertiesPanel {
     const column = vscode.ViewColumn.One;
@@ -68,7 +69,8 @@ export class CSSPropertiesPanel {
       this._view = container as vscode.WebviewView;
       this._webview = this._view.webview;
     } else {
-      this._webview = (container as vscode.WebviewPanel).webview;
+      this._panel = container as vscode.WebviewPanel;
+      this._webview = this._panel.webview;
     }
 
     this._update();
@@ -85,9 +87,8 @@ export class CSSPropertiesPanel {
           case 'refresh':
             this.refresh();
             break;
-          case 'search':
+          case 'saveSearchQuery':
             this._searchQuery = message.query;
-            this._update();
             break;
           case 'filterSource':
             this._filterSource = message.source;
@@ -142,6 +143,9 @@ export class CSSPropertiesPanel {
         this._disposables
       );
     }
+
+    // Load initial data so the panel doesn't stay empty
+    this.refresh();
   }
 
   private _isVisible(): boolean {
@@ -152,8 +156,8 @@ export class CSSPropertiesPanel {
   }
 
   public reveal(column: vscode.ViewColumn): void {
-    if (!this._isWebviewView && 'reveal' in (this as any)) {
-      (this as any).reveal(column);
+    if (this._panel) {
+      this._panel.reveal(column);
     }
   }
 
@@ -474,37 +478,70 @@ export class CSSPropertiesPanel {
 
   <script>
     const vscode = acquireVsCodeApi();
-    
+
     function handleSearch(query) {
-      vscode.postMessage({ command: 'search', query });
+      // Persist query in extension state for re-renders
+      vscode.postMessage({ command: 'saveSearchQuery', query });
+
+      // Client-side DOM filtering (no re-render)
+      const lowerQuery = query.toLowerCase();
+      const groups = document.querySelectorAll('.property-group');
+
+      groups.forEach(group => {
+        const items = group.querySelectorAll('.property-item');
+        let visibleCount = 0;
+
+        items.forEach(item => {
+          const searchText = item.getAttribute('data-search-text') || '';
+          if (!lowerQuery || searchText.includes(lowerQuery)) {
+            item.style.display = '';
+            visibleCount++;
+          } else {
+            item.style.display = 'none';
+          }
+        });
+
+        const countEl = group.querySelector('.property-count');
+        if (countEl) {
+          countEl.textContent = visibleCount;
+        }
+
+        group.style.display = visibleCount === 0 ? 'none' : '';
+      });
     }
-    
+
     function filterSource(source) {
       vscode.postMessage({ command: 'filterSource', source });
     }
-    
+
     function switchView(mode) {
       vscode.postMessage({ command: 'switchView', mode });
     }
-    
+
     function refresh() {
       vscode.postMessage({ command: 'refresh' });
     }
-    
+
     function copyToClipboard(text) {
       vscode.postMessage({ command: 'copy', text });
     }
-    
+
     function goToLine(filePath, line) {
       vscode.postMessage({ command: 'goToLine', filePath, line });
     }
-    
+
     function toggleGroup(propertyName) {
       const safeId = propertyName.replace(/[^a-zA-Z0-9]/g, '-');
       const items = document.getElementById('group-' + safeId);
       if (items) {
         items.style.display = items.style.display === 'none' ? 'block' : 'none';
       }
+    }
+
+    // Re-apply search filter after HTML re-renders (e.g. source filter or view switch)
+    const searchBox = document.querySelector('.search-box');
+    if (searchBox && searchBox.value) {
+      handleSearch(searchBox.value);
     }
   </script>
 </body>
@@ -562,17 +599,18 @@ export class CSSPropertiesPanel {
       const safeId = property.replace(/[^a-zA-Z0-9]/g, '-');
       return `
         <div class="property-group">
-          <div class="property-header" onclick="toggleGroup('${property}')">
+          <div class="property-header" onclick="toggleGroup('${this._escapeJsString(property)}')">
             <span class="property-name">${this._escapeHtml(property)}</span>
             <span class="property-count">${items.length}</span>
           </div>
           <div class="property-items" id="group-${safeId}">
             ${items.map(item => `
-              <div 
-                class="property-item" 
-                onclick="goToLine('${item.filePath.replace(/'/g, "\\'")}', ${item.line})"
+              <div
+                class="property-item"
+                data-search-text="${this._escapeHtml(item.property.toLowerCase() + ' ' + item.value.toLowerCase() + ' ' + item.selector.toLowerCase())}"
+                onclick="goToLine('${this._escapeJsString(item.filePath)}', ${item.line})"
               >
-                <div class="property-value" onclick="event.stopPropagation(); copyToClipboard('${this._escapeHtml(item.property)}: ${this._escapeHtml(item.value)}')">
+                <div class="property-value" onclick="event.stopPropagation(); copyToClipboard('${this._escapeJsString(item.property)}: ${this._escapeJsString(item.value)}')">
                   ${this._escapeHtml(item.value)}
                 </div>
                 <div class="property-meta">
@@ -611,15 +649,6 @@ export class CSSPropertiesPanel {
     }
 
     let properties = [...this._analyzedData.allProperties];
-
-    if (this._searchQuery.trim()) {
-      const lowerQuery = this._searchQuery.toLowerCase();
-      properties = properties.filter(prop =>
-        prop.property.toLowerCase().includes(lowerQuery) ||
-        prop.value.toLowerCase().includes(lowerQuery) ||
-        prop.selector.toLowerCase().includes(lowerQuery)
-      );
-    }
 
     if (this._filterSource !== 'all') {
       properties = properties.filter(prop => prop.source.type === this._filterSource);
@@ -661,6 +690,15 @@ export class CSSPropertiesPanel {
       .replace(/'/g, '&#039;');
   }
 
+  private _escapeJsString(text: string): string {
+    return text
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/"/g, '\\"')
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r');
+  }
+
   private async copyToClipboard(text: string): Promise<void> {
     await vscode.env.clipboard.writeText(text);
     vscode.window.showInformationMessage(`Copied: ${text}`);
@@ -683,8 +721,8 @@ export class CSSPropertiesPanel {
 
   public dispose(): void {
     CSSPropertiesPanel.currentPanel = undefined;
-    if ('dispose' in (this._view || {})) {
-      (this._view as any).dispose();
+    if (this._panel) {
+      this._panel.dispose();
     }
     while (this._disposables.length) {
       const disposable = this._disposables.pop();
